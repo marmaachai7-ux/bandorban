@@ -27,9 +27,10 @@ jobs:
           mkdir -p "$RUNNER_TEMP/zipmount"
           archivemount "$GITHUB_WORKSPACE/bandarban-story-9x16.zip" "$RUNNER_TEMP/zipmount"
 
-      - name: Install Dependencies
+      - name: Setup Project
         run: |
           mkdir -p "$RUNNER_TEMP/project"
+
           cp "$RUNNER_TEMP/zipmount/bandarban/package.json" "$RUNNER_TEMP/project/package.json"
 
           cd "$RUNNER_TEMP/project"
@@ -39,9 +40,31 @@ jobs:
           ln -s "$RUNNER_TEMP/zipmount/bandarban/src" src
           ln -s "$RUNNER_TEMP/zipmount/bandarban/public" public
 
+      - name: Fix Webpack Module Resolution
+        run: |
+          cd "$RUNNER_TEMP/project"
+
+          cat > remotion.config.ts <<'EOF'
+          import path from 'node:path';
+          import {Config} from '@remotion/cli/config';
+
+          Config.overrideWebpackConfig((config) => ({
+            ...config,
+            resolve: {
+              ...config.resolve,
+              modules: [
+                path.resolve(process.cwd(), 'node_modules'),
+                ...(config.resolve?.modules ?? ['node_modules']),
+              ],
+            },
+          }));
+          EOF
+
       - name: Render MP4
         run: |
           cd "$RUNNER_TEMP/project"
+
+          mkdir -p out
 
           npx remotion render src/index.ts Video out/bandarban-story.mp4
 
