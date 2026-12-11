@@ -1,0 +1,59 @@
+
+name: Render Bandarban Story
+
+on:
+  workflow_dispatch:
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install ZIP Mount Tool
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y archivemount fuse3
+
+      - name: Mount ZIP Without Extracting
+        run: |
+          mkdir -p "$RUNNER_TEMP/zipmount"
+          archivemount "$GITHUB_WORKSPACE/bandarban-story-9x16.zip" "$RUNNER_TEMP/zipmount"
+
+      - name: Install Dependencies
+        run: |
+          mkdir -p "$RUNNER_TEMP/project"
+          cp "$RUNNER_TEMP/zipmount/bandarban/package.json" "$RUNNER_TEMP/project/package.json"
+
+          cd "$RUNNER_TEMP/project"
+
+          npm install --no-audit --no-fund
+
+          ln -s "$RUNNER_TEMP/zipmount/bandarban/src" src
+          ln -s "$RUNNER_TEMP/zipmount/bandarban/public" public
+
+      - name: Render MP4
+        run: |
+          cd "$RUNNER_TEMP/project"
+
+          npx remotion render src/index.ts Video out/bandarban-story.mp4
+
+      - name: Upload MP4
+        uses: actions/upload-artifact@v4
+        with:
+          name: bandarban-story-mp4
+          path: ${{ runner.temp }}/project/out/bandarban-story.mp4
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Unmount ZIP
+        if: always()
+        run: |
+          fusermount3 -u "$RUNNER_TEMP/zipmount" || true
